@@ -210,8 +210,12 @@ def snapshot_processes(output_dir: Path) -> list:
     for p in procs:
         if p["uid"] == 0 and re.search(r"\b(bash|sh|nc|ncat|python|perl|ruby|socat)\b",
                                           p["cmd"]):
-            if re.search(r"-l\b|--listen|reverse|-i\s*>\s*/dev/tcp|/dev/tcp",
-                           p["cmd"]):
+            cmd_l = p["cmd"]
+            is_reverse = bool(re.search(r"/dev/tcp|\breverse\b", cmd_l))
+            is_listener = bool(re.search(r"\b(?:nc|ncat)\b.*?\s-[a-z]*l|--listen|\bsocat\b.*?LISTEN", cmd_l))
+            # NB: a bare "-l" is NOT a listener signal — it is a login shell (bash -l)
+            # or perl/ruby line-mode, so it must not flag benign root shells.
+            if is_reverse or is_listener:
                 finding(title=f"Root shell with listener/reverse-shell heuristics (PID {p['pid']})",
                          severity="HIGH",
                          description=("Process running as root has command-line indicators "
